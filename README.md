@@ -12,6 +12,16 @@
 
 只要保存节点调用 ComfyUI 的保存路径函数，就会带上 IP，不限于原生 `SaveImage`。不走这个函数的节点仍然按原文件名保存。
 
+## 任务日志
+
+`POST /prompt` 和 `POST /api/prompt` 成功入队后，在插件目录的 `log.log` 追加一行 JSON，记录 UTC 时间 `timestamp`、响应中的任务 ID `prompt_id` 和按下述规则处理的 `client_ip`，例如：
+
+```json
+{"timestamp": "2026-12-02T08:00:00+00:00", "prompt_id": "task-id", "client_ip": "127.0.0.1"}
+```
+
+提交失败不写日志；此记录表示成功入队，不表示执行完成。写入失败时只输出警告，不影响提交响应。
+
 ## 客户端 IP
 
 优先取请求头 `X-Forwarded-For` 的第一段，否则使用连接对端 `request.remote`。`::1` 记为 `127.0.0.1`，地址里的 `:` 换成 `_`，取不到时记为 `unknown`。

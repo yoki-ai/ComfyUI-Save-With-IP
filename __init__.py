@@ -1,4 +1,5 @@
 import contextvars
+from datetime import datetime, timezone
 import json
 import logging
 import os
@@ -13,6 +14,7 @@ _log = logging.getLogger("ComfyUI-Save-With-IP")
 _current_ip = contextvars.ContextVar("comfyui_save_with_ip", default="")
 
 _PROMPT_PATHS = {"/prompt", "/api/prompt"}
+_PROMPT_LOG_PATH = os.path.join(os.path.dirname(__file__), "log.log")
 _original_get_save_image_path = None
 _original_execute_async = None
 
@@ -139,7 +141,21 @@ async def save_with_ip(request: web.Request, handler):
     extra_data["client_ip"] = client_ip
     request._read_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     _log.info("Attached client IP %s", client_ip)
-    return await handler(request)
+    response = await handler(request)
+    if isinstance(response, web.Response) and 200 <= response.status < 300 and response.body:
+        try:
+            result = json.loads(response.body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return response
+        prompt_id = result.get("prompt_id") if isinstance(result, dict) else None
+        if isinstance(prompt_id, str) and prompt_id:
+            entry = {"timestamp": datetime.now(timezone.utc).isoformat(), "prompt_id": prompt_id, "client_ip": client_ip}
+            try:
+                with open(_PROMPT_LOG_PATH, "a", encoding="utf-8") as log_file:
+                    log_file.write(json.dumps(entry) + "\n")
+            except OSError as exc:
+                _log.warning("Could not append task log: %s", exc)
+    return response
 
 
 def _mount_middleware():
